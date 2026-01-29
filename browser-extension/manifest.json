@@ -17,6 +17,8 @@
     "https://*.twitter.com/*",
     "https://*.x.com/*",
     "https://www.linkedin.com/*",
+    "https://www.tiktok.com/*",
+    "https://*.tiktok.com/*",
     "http://localhost:4000/*",
     "https://*.production.com/*"
   ],
@@ -41,11 +43,14 @@
     {
       "resources": [
         "dist/content/hot100ai/scrape.js",
-        "dist/content/producthunt/scrape.js"
+        "dist/content/producthunt/scrape.js",
+        "dist/content/tiktok/scrape.js"
       ],
       "matches": [
         "https://www.hot100.ai/*",
-        "https://www.producthunt.com/*"
+        "https://www.producthunt.com/*",
+        "https://www.tiktok.com/*",
+        "https://*.tiktok.com/*"
       ]
     }
   ]

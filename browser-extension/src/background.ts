@@ -304,6 +304,7 @@ async function injectPlatformScript(tabId: number, platformId: string): Promise<
   const scriptFiles: Record<string, string> = {
     hot100ai: 'content/hot100ai/scrape.js',
     producthunt: 'content/producthunt/scrape.js',
+    tiktok: 'content/tiktok/scrape.js',
   };
 
   const scriptFile = scriptFiles[platformId];
@@ -361,6 +362,7 @@ async function findOrCreateTabForTask(task: any): Promise<chrome.tabs.Tab | unde
     producthunt: 'https://www.producthunt.com',
     twitter: 'https://twitter.com',
     linkedin: 'https://www.linkedin.com',
+    tiktok: 'https://www.tiktok.com',
   };
 
   const targetURL = platformURLs[task.platformId];
