@@ -1,19 +1,27 @@
 {
   "manifest_version": 3,
-  "name": "Hot100.ai Auto-Submitter",
-  "version": "1.0.0",
-  "description": "Semi-automated submission helper for Hot100.ai",
+  "name": "Multi-Platform Scraper",
+  "version": "2.0.0",
+  "description": "Multi-platform web scraping extension with API integration",
   "permissions": [
     "storage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "tabs"
   ],
   "host_permissions": [
     "https://www.hot100.ai/*",
-    "https://auth.hot100.ai/*"
+    "https://auth.hot100.ai/*",
+    "https://www.producthunt.com/*",
+    "https://*.twitter.com/*",
+    "https://*.x.com/*",
+    "https://www.linkedin.com/*",
+    "http://localhost:4000/*",
+    "https://*.production.com/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "content_scripts": [
     {
