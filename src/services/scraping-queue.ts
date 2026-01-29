@@ -19,6 +19,7 @@ export class ScrapingQueue {
   private pending: ScrapingTask[] = [];
   private processing: Map<string, ScrapingTask> = new Map();
   private completed: Map<string, ScrapingResult> = new Map();
+  private completedTasks: Map<string, ScrapingTask> = new Map(); // Store completed tasks
   private failed: Map<string, ScrapingTask> = new Map();
 
   /**
@@ -181,6 +182,7 @@ export class ScrapingQueue {
     // Move to completed
     this.processing.delete(taskId);
     this.completed.set(taskId, result);
+    this.completedTasks.set(taskId, task); // Also store the completed task
 
     console.log(`✅ Completed task ${taskId} (${result.executionTime}ms)`);
   }
@@ -265,18 +267,9 @@ export class ScrapingQueue {
     if (failed) return failed;
 
     // Check completed tasks
-    const completed = this.completed.get(taskId);
-    if (completed) {
-      // Reconstruct task from result
-      return {
-        id: completed.taskId,
-        platformId: completed.platformId,
-        action: 'scrape-list', // We don't store action in result
-        target: {},
-        context: { priority: 5, timeout: 30000, retryCount: 0 },
-        createdAt: new Date(completed.timestamp.getTime() - completed.executionTime),
-        status: 'completed',
-      };
+    const completedTask = this.completedTasks.get(taskId);
+    if (completedTask) {
+      return completedTask;
     }
 
     return null;
@@ -369,6 +362,7 @@ export class ScrapingQueue {
     for (const [taskId, result] of Array.from(this.completed.entries())) {
       if (result.timestamp < olderThan) {
         this.completed.delete(taskId);
+        this.completedTasks.delete(taskId); // Also clear from completedTasks
         cleared++;
       }
     }
@@ -395,6 +389,7 @@ export class ScrapingQueue {
     this.pending = [];
     this.processing.clear();
     this.completed.clear();
+    this.completedTasks.clear(); // Also clear completedTasks
     this.failed.clear();
     console.log('🧹 Cleared all tasks');
   }
