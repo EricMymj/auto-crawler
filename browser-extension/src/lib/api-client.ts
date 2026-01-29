@@ -3,7 +3,7 @@
  * Handles communication with the scraping API server
  */
 
-interface ScrapingTask {
+export interface ScrapingTask {
   id: string;
   platformId: string;
   action: string;
@@ -23,7 +23,7 @@ interface ScrapingTask {
   scheduledAt?: string;
 }
 
-interface ScrapingResult {
+export interface ScrapingResult {
   taskId: string;
   platformId: string;
   success: boolean;

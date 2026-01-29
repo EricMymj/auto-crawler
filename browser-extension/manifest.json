@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Multi-Platform Scraper",
-  "version": "2.0.0",
-  "description": "Multi-platform web scraping extension with API integration",
+  "version": "2.1.0",
+  "description": "Multi-platform web scraping extension with platform-agnostic architecture",
   "permissions": [
     "storage",
     "activeTab",
     "scripting",
-    "tabs"
+    "tabs",
+    "notifications"
   ],
   "host_permissions": [
     "https://www.hot100.ai/*",
@@ -20,16 +21,9 @@
     "https://*.production.com/*"
   ],
   "background": {
-    "service_worker": "background.js",
+    "service_worker": "dist/background.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": ["https://www.hot100.ai/*"],
-      "js": ["content.js"],
-      "css": ["styles.css"]
-    }
-  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -42,5 +36,17 @@
     "16": "icon16.png",
     "48": "icon48.png",
     "128": "icon128.png"
-  }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "dist/content/hot100ai/scrape.js",
+        "dist/content/producthunt/scrape.js"
+      ],
+      "matches": [
+        "https://www.hot100.ai/*",
+        "https://www.producthunt.com/*"
+      ]
+    }
+  ]
 }

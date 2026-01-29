@@ -273,7 +273,13 @@ async function executeTaskInContentScript(task: any, _tabId?: number): Promise<a
       throw new Error('No active tab found for platform');
     }
 
-    // Inject scraping logic
+    // Wait for tab to be ready
+    await waitForTabReady(tab.id);
+
+    // Inject platform-specific scraper script first
+    await injectPlatformScript(tab.id, task.platformId);
+
+    // Then inject and execute the scraping logic
     const result = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: scrapePage,
@@ -286,6 +292,60 @@ async function executeTaskInContentScript(task: any, _tabId?: number): Promise<a
     console.error('❌ Error executing task:', error);
     throw error;
   }
+}
+
+/**
+ * Inject platform-specific scraper script
+ */
+async function injectPlatformScript(tabId: number, platformId: string): Promise<void> {
+  console.log(`📜 Loading platform script for: ${platformId}`);
+
+  // Map platform IDs to script files
+  const scriptFiles: Record<string, string> = {
+    hot100ai: 'content/hot100ai/scrape.js',
+    producthunt: 'content/producthunt/scrape.js',
+  };
+
+  const scriptFile = scriptFiles[platformId];
+
+  if (!scriptFile) {
+    console.warn(`⚠️ No script file defined for platform: ${platformId}`);
+    return;
+  }
+
+  try {
+    // Inject the platform script
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: [scriptFile],
+    });
+
+    console.log(`✅ Platform script injected: ${scriptFile}`);
+  } catch (error) {
+    console.error(`❌ Failed to inject platform script: ${error}`);
+    throw error;
+  }
+}
+
+/**
+ * Wait for tab to be ready (page loaded)
+ */
+async function waitForTabReady(tabId: number, timeout: number = 10000): Promise<void> {
+  const startTime = Date.now();
+
+  while (Date.now() - startTime < timeout) {
+    const tab = await chrome.tabs.get(tabId);
+
+    if (tab.status === 'complete') {
+      console.log(`✅ Tab ${tabId} is ready`);
+      return;
+    }
+
+    // Wait 100ms before checking again
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+
+  throw new Error(`Tab ${tabId} did not load within ${timeout}ms`);
 }
 
 /**
@@ -327,170 +387,15 @@ async function findOrCreateTabForTask(task: any): Promise<chrome.tabs.Tab | unde
 function scrapePage(task: any): any {
   console.log('🔍 Scraping page for task:', task);
 
-  // Platform-specific scraping logic
-  switch (task.platformId) {
-    case 'hot100ai':
-      return scrapeHot100AI(task);
-    case 'producthunt':
-      return scrapeProductHunt(task);
-    case 'twitter':
-      return scrapeTwitter(task);
-    case 'linkedin':
-      return scrapeLinkedIn(task);
-    default:
-      throw new Error(`Unsupported platform: ${task.platformId}`);
-  }
-}
+  // Check if platform scraper is available in global scope
+  const platformScraper = (window as any)[`__${task.platformId}_scraper__`];
 
-/**
- * Scrape Hot100.ai
- */
-function scrapeHot100AI(_task: any): any {
-  console.log('Scraping Hot100.ai...');
-
-  // Example implementation - actual scraping logic will be platform-specific
-  const items: any[] = [];
-
-  // Scrape item list from DOM
-  const itemElements = document.querySelectorAll('[data-item], .item, .listing');
-
-  for (let i = 0; i < Math.min(itemElements.length, 20); i++) {
-    const el = itemElements[i];
-
-    const titleEl = el.querySelector('.title, h2, h3');
-    const descEl = el.querySelector('.description, p');
-    const linkEl = el.querySelector('a');
-    const imgEl = el.querySelector('img');
-
-    if (titleEl || linkEl) {
-      items.push({
-        id: `hot100ai-${i}`,
-        title: titleEl?.textContent?.trim() || linkEl?.textContent?.trim() || '',
-        description: descEl?.textContent?.trim() || '',
-        url: (linkEl as HTMLAnchorElement)?.href || (el.querySelector('a') as HTMLAnchorElement)?.href || window.location.href,
-        thumbnail: imgEl?.src || '',
-        metadata: {
-          platform: 'hot100ai',
-          scrapedAt: new Date().toISOString(),
-        },
-      });
-    }
+  if (!platformScraper) {
+    throw new Error(`Platform scraper not loaded for: ${task.platformId}`);
   }
 
-  return {
-    items,
-    pageInfo: {
-      currentPage: 1,
-      totalPages: 1,
-      hasNextPage: false,
-    },
-  };
-}
-
-/**
- * Scrape Product Hunt
- */
-function scrapeProductHunt(_task: any): any {
-  console.log('Scraping Product Hunt...');
-
-  const items: any[] = [];
-
-  // Product Hunt specific selectors
-  const itemElements = document.querySelectorAll('[data-test="post-item"], .styles_item__')
-
-  for (let i = 0; i < Math.min(itemElements.length, 20); i++) {
-    const el = itemElements[i];
-
-    const titleEl = el.querySelector('[data-test="post-name"], h2, h3');
-    const taglineEl = el.querySelector('[data-test="post-tagline"], p');
-    const linkEl = el.querySelector('a');
-
-    if (titleEl || linkEl) {
-      items.push({
-        id: `ph-${i}`,
-        title: titleEl?.textContent?.trim() || '',
-        description: taglineEl?.textContent?.trim() || '',
-        url: linkEl?.href || '',
-        thumbnail: '',
-        metadata: {
-          platform: 'producthunt',
-          scrapedAt: new Date().toISOString(),
-        },
-      });
-    }
-  }
-
-  return {
-    items,
-    pageInfo: {
-      currentPage: 1,
-      totalPages: 1,
-      hasNextPage: false,
-    },
-  };
-}
-
-/**
- * Scrape Twitter/X
- */
-function scrapeTwitter(_task: any): any {
-  console.log('Scraping Twitter...');
-
-  // Twitter scraping logic
-  const tweets: any[] = [];
-
-  const tweetElements = document.querySelectorAll('[data-testid="tweet"]');
-
-  for (let i = 0; i < Math.min(tweetElements.length, 20); i++) {
-    const el = tweetElements[i];
-
-    const textEl = el.querySelector('[data-testid="tweetText"]');
-    const authorEl = el.querySelector('[data-testid="User-Name"]');
-    const linkEl = el.querySelector('a[href*="/status/"]');
-
-    if (textEl) {
-      tweets.push({
-        id: `tweet-${i}`,
-        title: authorEl?.textContent?.trim() || '',
-        description: textEl.textContent?.trim() || '',
-        url: (linkEl as HTMLAnchorElement)?.href || '',
-        thumbnail: '',
-        metadata: {
-          platform: 'twitter',
-          scrapedAt: new Date().toISOString(),
-        },
-      });
-    }
-  }
-
-  return {
-    items: tweets,
-    pageInfo: {
-      currentPage: 1,
-      totalPages: 1,
-      hasNextPage: false,
-    },
-  };
-}
-
-/**
- * Scrape LinkedIn
- */
-function scrapeLinkedIn(_task: any): any {
-  console.log('Scraping LinkedIn...');
-
-  const items: any[] = [];
-
-  // LinkedIn specific scraping
-  // Placeholder implementation
-  return {
-    items,
-    pageInfo: {
-      currentPage: 1,
-      totalPages: 1,
-      hasNextPage: false,
-    },
-  };
+  // Execute the platform-specific scraper
+  return platformScraper.scrape(task);
 }
 
 /**
