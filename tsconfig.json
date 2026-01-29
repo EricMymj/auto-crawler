@@ -21,6 +21,7 @@
     "allowSyntheticDefaultImports": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
+    "downlevelIteration": true,
     "types": ["node", "chrome"]
   },
   "include": [

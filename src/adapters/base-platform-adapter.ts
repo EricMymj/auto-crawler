@@ -81,7 +81,7 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
   /**
    * Default authentication - platforms should override
    */
-  async authenticate(profile: Profile): Promise<boolean> {
+  async authenticate(_profile: Profile): Promise<boolean> {
     throw new Error(`Authentication not implemented for ${this.platformName}`);
   }
 
