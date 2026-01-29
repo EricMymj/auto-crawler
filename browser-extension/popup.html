@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hot100.ai Auto-Submitter</title>
+  <style>
+    body {
+      width: 400px;
+      padding: 15px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      margin: 0;
+    }
+
+    h1 {
+      font-size: 18px;
+      margin: 0 0 15px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status {
+      padding: 8px;
+      border-radius: 4px;
+      margin-bottom: 15px;
+      font-size: 12px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .status.success {
+      background: rgba(52, 211, 153, 0.2);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+    }
+
+    .status.error {
+      background: rgba(248, 113, 113, 0.2);
+      border: 1px solid rgba(248, 113, 113, 0.5);
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 4px;
+      opacity: 0.9;
+    }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      color: white;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+
+    input::placeholder, textarea::placeholder {
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    textarea {
+      min-height: 60px;
+      resize: vertical;
+    }
+
+    .tags-input {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+
+    .tag {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 4px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tag .remove {
+      cursor: pointer;
+      opacity: 0.7;
+    }
+
+    .tag .remove:hover {
+      opacity: 1;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 15px;
+    }
+
+    button {
+      padding: 10px;
+      border: none;
+      border-radius: 4px;
+      background: white;
+      color: #667eea;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    button.primary {
+      grid-column: 1 / -1;
+      background: #10b981;
+      color: white;
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.2);
+      margin: 15px 0;
+    }
+
+    .api-captures {
+      max-height: 150px;
+      overflow-y: auto;
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 4px;
+      padding: 8px;
+      font-size: 11px;
+      font-family: 'Courier New', monospace;
+    }
+
+    .api-capture-item {
+      margin-bottom: 4px;
+      padding: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 2px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 15px;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      border-radius: 4px;
+      color: white;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .tab.active {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <h1>🚀 Hot100.ai Submitter</h1>
+
+  <div id="status" class="status"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="submit">Submit</button>
+    <button class="tab" data-tab="saved">Saved</button>
+    <button class="tab" data-tab="api">API</button>
+  </div>
+
+  <div id="submit-tab" class="tab-content active">
+    <div class="form-group">
+      <label for="title">Project Title</label>
+      <input type="text" id="title" placeholder="My Awesome AI Project">
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description</label>
+      <textarea id="description" placeholder="Describe your project..."></textarea>
+    </div>
+
+    <div class="form-group">
+      <label for="url">Project URL</label>
+      <input type="url" id="url" placeholder="https://myproject.com">
+    </div>
+
+    <div class="form-group">
+      <label for="tags">Tags (comma separated)</label>
+      <input type="text" id="tags" placeholder="ai, developer-tools, automation">
+    </div>
+
+    <div class="form-group">
+      <label for="category">Category</label>
+      <select id="category">
+        <option value="">Select Category</option>
+        <option value="ai-tools">AI Tools</option>
+        <option value="productivity">Productivity</option>
+        <option value="developer">Developer Tools</option>
+        <option value="design">Design</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+
+    <div class="buttons">
+      <button id="save-data">Save Data</button>
+      <button id="load-saved">Load Saved</button>
+      <button id="fill-form" class="primary">Fill Form on Page</button>
+    </div>
+  </div>
+
+  <div id="saved-tab" class="tab-content">
+    <h3>Saved Projects</h3>
+    <div id="saved-list"></div>
+    <button id="clear-saved">Clear All Saved</button>
+  </div>
+
+  <div id="api-tab" class="tab-content">
+    <h3>API Captures</h3>
+    <div id="api-captures" class="api-captures">
+      <div class="api-capture-item">No captures yet. Visit hot100.ai and click "Capture API" in the helper panel.</div>
+    </div>
+    <button id="export-api">Export API Data</button>
+    <button id="clear-api">Clear Captures</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
