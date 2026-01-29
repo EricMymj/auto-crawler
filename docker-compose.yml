@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: automation-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  api:
+    build: .
+    container_name: automation-api
+    ports:
+      - "4000:4000"
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - MAX_CONCURRENT=3
+      - CORS_ORIGINS=http://localhost:3000
+      # Add your Supabase credentials here
+      # - SUPABASE_URL=your_url
+      # - SUPABASE_ANON_KEY=your_key
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - ./browser-profiles:/app/browser-profiles
+
+  worker:
+    build: .
+    container_name: automation-worker
+    environment:
+      - NODE_ENV=production
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - WORKER_MODE=true
+    depends_on:
+      - redis
+      - api
+    restart: unless-stopped
+    command: node dist/workers/automation.worker.js
+    volumes:
+      - ./browser-profiles:/app/browser-profiles
+    deploy:
+      replicas: 2
+
+volumes:
+  redis_data:
+  browser-profiles:
