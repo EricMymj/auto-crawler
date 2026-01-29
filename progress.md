@@ -1,0 +1,308 @@
+# Session Progress: Platform Adapter & Browser Extension Iteration
+
+## Session Overview
+
+**Date**: 2025-01-30
+**Objective**: Create iteration plan for extensible multi-site crawler with Chrome extension integration
+**Approach**: Planning with files (Manus-style)
+
+---
+
+## Initial Planning Phase
+
+### Tasks Created
+1. Create planning files (task_plan.md, findings.md, progress.md)
+2. Analyze current architecture
+3. Research Chrome Extension best practices
+4. Design adapter registration mechanism
+5. Plan task distribution system
+6. Define data structures
+
+### Decisions Made
+
+#### 1. Adapter Registration
+- ✅ **Auto-discovery** from `/adapters` directory
+- ✅ Convention-over-configuration
+- ✅ Fallback to explicit registration if needed
+- ❌ Rejected: Decorator-based (too complex)
+
+#### 2. Task Communication
+- ✅ **Polling-based** for MVP (simple, reliable)
+- ⏸️ WebSocket as Phase 2 enhancement
+- ❌ Rejected: Push notifications (over-complex for now)
+
+#### 3. Data Model
+- ✅ **Core + Extensions** approach
+- ✅ Platform-specific overrides
+- ❌ Rejected: Strict schema (too restrictive)
+- ❌ Rejected: Loose schema (no type safety)
+
+#### 4. Architecture Simplification
+- ✅ Merge multiple profile managers into single `ProfileManager`
+- ✅ Remove cloud sync for MVP
+- ✅ Simplify campaign scheduling
+- ✅ Task-first design for extension
+
+---
+
+## Phase Breakdown
+
+### Phase 1: Architecture Design 📋 (Current)
+- [x] Define extensible adapter registration mechanism
+- [x] Design task distribution protocol
+- [x] Standardize data structures
+- [x] Plan Chrome Extension Manifest V3 compliance
+- [ ] Finalize decisions with user
+
+### Phase 2: Core Infrastructure 📋 (Next)
+- [ ] Implement `AdapterRegistry`
+- [ ] Create task protocol types
+- [ ] Set up basic task queue
+- [ ] Define data models
+
+### Phase 3: API Implementation 📋
+- [ ] Task management endpoints
+- [ ] Extension authentication
+- [ ] WebSocket integration (optional)
+
+### Phase 4: Chrome Extension 📋
+- [ ] Refactor to Manifest V3
+- [ ] Implement background service worker
+- [ ] Create task queue management
+- [ ] Build platform script registry
+- [ ] Auto-discovery mechanism
+
+### Phase 5: Documentation 📋
+- [ ] Adapter development guide
+- [ ] Extension integration guide
+- [ ] API specification
+
+### Phase 6: Testing 📋
+- [ ] Integration tests
+- [ ] E2E test scenarios
+- [ ] New platform addition test
+
+---
+
+## Key Design Decisions Summary
+
+### Simplified Architecture
+
+```
+┌─────────────────────────────────────┐
+│         API Service (Express)       │
+│                                     │
+│  ┌─────────────────────────────┐   │
+│  │      AdapterRegistry        │   │
+│  │  - Auto-discover adapters   │   │
+│  │  - Get adapter by ID        │   │
+│  │  - List capabilities        │   │
+│  └─────────────────────────────┘   │
+│                                     │
+│  ┌─────────────────────────────┐   │
+│  │        TaskQueue            │   │
+│  │  - Create tasks             │   │
+│  │  - Queue for pickup         │   │
+│  │  - Mark complete            │   │
+│  └─────────────────────────────┘   │
+│                                     │
+│  ┌─────────────────────────────┐   │
+│  │       TaskAPI Routes        │   │
+│  │  POST /tasks                │   │
+│  │  GET  /tasks/pending        │   │
+│  │  POST /tasks/:id/result     │   │
+│  └─────────────────────────────┘   │
+└─────────────────────────────────────┘
+              ↕ (Polling)
+┌─────────────────────────────────────┐
+│    Chrome Extension (V3)            │
+│                                     │
+│  ┌─────────────────────────────┐   │
+│  │   Background (Service Wkr)  │   │
+│  │  - Poll for tasks           │   │
+│  │  - Execute tasks            │   │
+│  │  - Report results           │   │
+│  └─────────────────────────────┘   │
+│                                     │
+│  ┌─────────────────────────────┐   │
+│  │    PlatformRegistry         │   │
+│  │  - Auto-discover scripts    │   │
+│  │  - Match URL to platform    │   │
+│  │  - Inject content scripts   │   │
+│  └─────────────────────────────┘   │
+│                                     │
+│  ┌─────────────────────────────┐   │
+│  │   Content Scripts           │   │
+│  │  /hot100ai/script.ts        │   │
+│  │  /producthunt/script.ts     │   │
+│  │  /twitter/script.ts         │   │
+│  └─────────────────────────────┘   │
+└─────────────────────────────────────┘
+```
+
+### Task Flow
+
+```
+1. API creates task (via CLI, webhook, or UI)
+   ↓
+2. Task stored in queue with status "pending"
+   ↓
+3. Extension polls: GET /api/v1/tasks/pending
+   ↓
+4. API returns tasks for this extension's platforms
+   ↓
+5. Extension picks task, updates status to "processing"
+   ↓
+6. Extension injects platform-specific content script
+   ↓
+7. Content script executes action on page
+   ↓
+8. Result returned to background script
+   ↓
+9. Background posts: POST /api/v1/tasks/:id/result
+   ↓
+10. API marks task as "completed" or "failed"
+```
+
+---
+
+## Files to Create/Modify
+
+### New Files (Backend)
+- `src/services/adapter-registry.ts` - Auto-discovery and registration
+- `src/types/crawler.types.ts` - Task protocol types
+- `src/api/routes/task.routes.ts` - Task endpoints
+- `src/api/services/extension-gateway.ts` - Extension communication
+
+### Modified Files (Backend)
+- `src/api/server.ts` - Register new routes
+- `src/adapters/base-platform-adapter.ts` - Add task execution support
+
+### New Files (Extension)
+- `browser-extension/background.ts` - Service worker (refactor)
+- `browser-extension/lib/task-queue.ts` - Local task management
+- `browser-extension/lib/api-client.ts` - API communication
+- `browser-extension/lib/platform-registry.ts` - Script discovery
+- `browser-extension/content/base/` - Base content script interfaces
+
+### Modified Files (Extension)
+- `browser-extension/manifest.json` - Update to V3
+- Remove: old `background.js` (replaced by service worker)
+
+---
+
+## Next Steps
+
+### Immediate Actions
+1. ✅ Create planning files
+2. ⏳ Review plan with user
+3. ⏳ Get approval on key decisions
+4. ⏳ Start Phase 2 implementation
+
+### User Decisions ✅
+
+1. **✅ 功能优先级**: **爬取功能优先**（数据采集）
+   - Phase 2-4 专注于 scraping
+   - Submission 功能延后到 Phase 7+
+
+2. **✅ 简化方案**: **保持 MVP 简单**
+   - 移除 cloud sync 功能
+   - 合并多个 profile manager
+   - 简化 campaign scheduling
+   - 本地存储为主
+
+3. **✅ 认证方式**: **Extension 处理登录**
+   - 用户在浏览器中手动登录
+   - Session 存储在 chrome.storage.local
+   - API 不管理认证状态
+
+4. **✅ 实施时间**: **下周开始 Phase 2**
+   - 目标开始日期: 2025-02-03 (周一)
+   - 预计 2 周完成核心功能
+
+---
+
+## Notes
+
+- Current codebase has good foundation but needs simplification
+- Multiple overlapping services should be consolidated
+- Extension needs refactor to Manifest V3
+- Auto-discovery pattern will significantly reduce boilerplate
+- Polling approach keeps MVP simple, WebSocket can be added later
+
+---
+
+## Progress Metrics
+
+- **Planning**: 100% complete ✅
+- **Design**: 100% complete ✅
+- **Backend Implementation**: 0% complete (starts Feb 3)
+- **Extension Implementation**: 0% complete (starts Feb 5)
+- **Integration Testing**: 0% complete (starts Feb 7)
+
+**Overall**: 40% complete (planning done, ready for implementation)
+
+---
+
+## Week 1 Implementation Plan (Feb 3-7)
+
+### Day 1 (Feb 3): Backend Foundation
+**Files to Create**:
+- [ ] `src/services/adapter-registry.ts`
+- [ ] `src/services/scraping-queue.ts`
+- [ ] `src/types/scraping.types.ts`
+
+**Goals**:
+- Auto-discover all platform adapters
+- Implement task queue (enqueue, poll, complete)
+- Define scraping task types
+
+### Day 2 (Feb 4): API Endpoints
+**Files to Create**:
+- [ ] `src/api/routes/scraping.routes.ts`
+- [ ] `src/api/middleware/api-key-auth.ts`
+
+**Files to Modify**:
+- [ ] `src/api/server.ts` - Register new routes
+
+**Goals**:
+- Task creation endpoint
+- Pending tasks polling
+- Result submission endpoint
+
+### Day 3 (Feb 5): Extension Refactor
+**Files to Create**:
+- [ ] `browser-extension/background.ts`
+- [ ] `browser-extension/lib/api-client.ts`
+- [ ] `browser-extension/lib/task-queue.ts`
+
+**Files to Modify**:
+- [ ] `browser-extension/manifest.json` - Manifest V3
+
+**Goals**:
+- Service worker polling tasks
+- API client for backend communication
+- Local task queue
+
+### Day 4 (Feb 6): Platform Scripts
+**Files to Create**:
+- [ ] `browser-extension/lib/platform-registry.ts`
+- [ ] `browser-extension/content/base/scraping-interface.ts`
+- [ ] `browser-extension/content/hot100ai/scrape.ts`
+- [ ] `browser-extension/content/producthunt/scrape.ts`
+
+**Goals**:
+- Auto-discover platform scripts
+- Implement Hot100.ai scraper
+- Implement ProductHunt scraper
+
+### Day 5 (Feb 7): Integration & Testing
+**Tasks**:
+- [ ] End-to-end test: API → Extension → Scraper → Result
+- [ ] Fix bugs
+- [ ] Update CLAUDE.md with new patterns
+- [ ] Create quick start guide
+
+---
+
+*Last updated: 2025-01-30*
