@@ -15,6 +15,10 @@ import { SubmissionOrchestrator } from '../services/submission-orchestrator';
 import { CampaignManager } from '../services/campaign-manager';
 import { ContentTemplateEngine } from '../services/content-template-engine';
 
+// Import scraping services
+import { adapterRegistry } from '../services/adapter-registry';
+import { scrapingQueue } from '../services/scraping-queue';
+
 // Import platform adapters
 import { Hot100AIAdapter } from '../adapters/hot100ai-adapter';
 import { ProductHuntAdapter } from '../adapters/producthunt-adapter';
@@ -30,6 +34,7 @@ import profileRoutes from './routes/profile.routes';
 import submissionRoutes from './routes/submission.routes';
 import campaignRoutes from './routes/campaign.routes';
 import apiKeyRoutes from './routes/apikey.routes';
+import scrapingRoutes from './routes/scraping.routes';
 
 // Initialize Express app
 const app = express();
@@ -50,6 +55,11 @@ let templateEngine: ContentTemplateEngine;
 async function initializeServices() {
   console.log('Initializing services...');
 
+  // Initialize scraping infrastructure
+  console.log('🔍 Discovering platform adapters...');
+  await adapterRegistry.autoDiscover();
+  console.log(`✅ Registered ${adapterRegistry.getPlatformIds().length} platform adapters`);
+
   // Initialize profile manager
   profileManager = new SessionProfileManager();
   await profileManager.initialize();
@@ -64,7 +74,7 @@ async function initializeServices() {
     maxRetries: 3
   });
 
-  // Register platform adapters
+  // Register platform adapters for submission orchestrator
   orchestrator.registerPlatform(new Hot100AIAdapter());
   orchestrator.registerPlatform(new ProductHuntAdapter());
   orchestrator.registerPlatform(new TwitterAdapter());
@@ -77,7 +87,7 @@ async function initializeServices() {
 }
 
 // Export services for use in routes
-export { profileManager, orchestrator, campaignManager, templateEngine, io };
+export { profileManager, orchestrator, campaignManager, templateEngine, io, adapterRegistry, scrapingQueue };
 
 // Middleware
 app.use(helmet());
@@ -99,7 +109,11 @@ app.get('/health', (req, res) => {
     services: {
       profiles: !!profileManager,
       orchestrator: !!orchestrator,
-      campaigns: !!campaignManager
+      campaigns: !!campaignManager,
+      scraping: {
+        adapters: adapterRegistry.getPlatformIds().length,
+        queueStats: scrapingQueue.getDebugInfo()
+      }
     }
   });
 });
@@ -114,7 +128,8 @@ app.get('/api', (req, res) => {
       profiles: '/api/v1/profiles',
       submissions: '/api/v1/submissions',
       campaigns: '/api/v1/campaigns',
-      apiKeys: '/api/v1/api-keys'
+      apiKeys: '/api/v1/api-keys',
+      scraping: '/api/v1/scraping'
     }
   });
 });
@@ -125,6 +140,7 @@ app.use(`${apiPrefix}/profiles`, authenticate, profileRoutes);
 app.use(`${apiPrefix}/submissions`, authenticate, submissionRoutes);
 app.use(`${apiPrefix}/campaigns`, authenticate, campaignRoutes);
 app.use(`${apiPrefix}/api-keys`, authenticate, apiKeyRoutes);
+app.use(`${apiPrefix}/scraping`, scrapingRoutes);
 
 // WebSocket connection handling
 io.on('connection', (socket) => {
