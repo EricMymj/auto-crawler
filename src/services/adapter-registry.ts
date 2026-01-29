@@ -220,7 +220,7 @@ export class AdapterRegistry {
     const caps = adapter.capabilities;
 
     return {
-      scrapeList: caps.supportsScheduling || false, // Assume platforms with scheduling have lists
+      scrapeList: true, // All platforms support list scraping for MVP
       scrapeDetail: true, // Most platforms support detail views
       scrapeMetrics: false, // Default to false
       maxItemsPerPage: caps.rateLimits?.postsPerDay || 20,

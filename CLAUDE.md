@@ -152,6 +152,214 @@ Located in `sdk/`:
 - WebSocket integration for real-time updates
 - Full type definitions exported
 
+## Scraping System (New)
+
+### Architecture Overview
+
+The scraping system consists of three main components:
+
+**1. Backend API Service** (`src/api/`)
+- Task creation and management
+- Platform adapter registry with auto-discovery
+- In-memory task queue with retry logic
+- 13 REST endpoints for scraping operations
+
+**2. Browser Extension** (`browser-extension/`)
+- Manifest V3 service worker
+- Polling-based task fetching (30s intervals)
+- Dynamic platform script injection
+- Local task queue management
+
+**3. Platform Scrapers** (`browser-extension/src/content/`)
+- Platform-specific scraping scripts
+- Standard scraper interface
+- Auto-registration system
+- Helper utilities for data extraction
+
+### Core Components
+
+**Adapter Registry** (`src/services/adapter-registry.ts`)
+- Auto-discovers platform adapters from `/src/adapters/*-adapter.ts`
+- Validates platform capabilities (scrape-list, scrape-detail, scrape-metrics)
+- Maps URLs to appropriate adapters
+- Helper: `adapterRegistry.getPlatformInfo()`, `canPerformAction()`
+
+**Scraping Queue** (`src/services/scraping-queue.ts`)
+- In-memory queue with task lifecycle management
+- Priority-based sorting
+- Automatic retry with exponential backoff
+- Methods: `createTask()`, `poll()`, `start()`, `complete()`, `fail()`
+
+**Scraping API Routes** (`src/api/routes/scraping.routes.ts`)
+- `POST /api/v1/scraping/tasks` - Create task
+- `GET /api/v1/scraping/tasks/pending` - Poll for tasks (extension uses this)
+- `POST /api/v1/scraping/tasks/:id/start` - Mark task as processing
+- `POST /api/v1/scraping/tasks/:id/result` - Submit scraping result
+- `GET /api/v1/scraping/tasks/:id` - Get task status
+- `GET /api/v1/scraping/platforms` - List available platforms
+- `GET /api/v1/scraping/stats` - Queue statistics
+- `DELETE /api/v1/scraping/tasks/:id` - Cancel task
+- `POST /api/v1/scraping/tasks/:id/fail` - Report task failure
+- `GET /api/v1/scraping/results` - List all results
+- `GET /api/v1/scraping/results/:taskId` - Get specific result
+- `DELETE /api/v1/scraping/results` - Clear old results
+
+**Browser Extension Background Service** (`browser-extension/src/background.ts`)
+- Polls API for pending tasks
+- Injects platform-specific scraping scripts
+- Manages local task queue
+- Handles task lifecycle (pending → processing → completed/failed)
+
+**Platform Registry** (`browser-extension/src/lib/platform-registry.ts`)
+- Auto-registers platform scrapers
+- URL pattern matching
+- Platform discovery by hostname
+
+### Type System
+
+**Scraping Types** (`src/types/scraping.types.ts`)
+
+```typescript
+interface ScrapingTask {
+  id: string;
+  platformId: string;
+  action: 'scrape-list' | 'scrape-detail' | 'scrape-metrics';
+  target: { url?: string; query?: string; filters?: Record<string, any> };
+  context: { priority: number; timeout: number; retryCount: number; maxRetries?: number };
+  status: 'pending' | 'processing' | 'completed' | 'failed';
+  createdAt: string;
+  scheduledAt?: string;
+}
+
+interface ScrapingResult {
+  taskId: string;
+  platformId: string;
+  success: boolean;
+  data: {
+    items?: ScrapedItem[];
+    detail?: ScrapedItem;
+    metrics?: any[];
+    pageInfo?: { currentPage: number; totalPages: number; hasNextPage: boolean };
+  };
+  errors?: Array<{ code: string; message: string }>;
+  timestamp: string;
+  executionTime: number;
+}
+
+interface PlatformScript {
+  platformId: string;
+  platformName: string;
+  urlPatterns: string[];
+  scrape: (task: ScrapingTask) => Promise<ScrapingResult>;
+}
+```
+
+### Scraping Flow
+
+```
+1. User/Client creates task via API
+   POST /api/v1/scraping/tasks
+   ↓
+2. Task stored in queue with status "pending"
+   ↓
+3. Extension polls: GET /api/v1/scraping/tasks/pending (every 30s)
+   ↓
+4. API returns pending tasks for extension
+   ↓
+5. Extension picks task, calls POST /api/v1/scraping/tasks/:id/start
+   ↓
+6. Extension injects platform-specific content script
+   ↓
+7. Content script executes scraping on page
+   ↓
+8. Result returned to background script
+   ↓
+9. Background posts: POST /api/v1/scraping/tasks/:id/result
+   ↓
+10. API marks task as "completed" and stores result
+```
+
+### Adding a New Platform Scraper
+
+1. **Create platform script** in `browser-extension/src/content/{platform}/scrape.ts`:
+
+```typescript
+import { ScrapingTask } from '../../lib/api-client';
+import { ScrapingResult, PlatformScript } from '../../lib/platform-registry';
+
+export async function scrapeMyPlatform(task: ScrapingTask): Promise<ScrapingResult> {
+  const items = [];
+
+  // Your scraping logic
+  const elements = document.querySelectorAll('.item-selector');
+  for (const el of elements) {
+    items.push({
+      id: `platform-${Date.now()}`,
+      title: el.querySelector('.title')?.textContent,
+      description: el.querySelector('.desc')?.textContent,
+      url: el.querySelector('a')?.href,
+      thumbnail: el.querySelector('img')?.src,
+      metadata: { platform: 'platform', scrapedAt: new Date().toISOString() }
+    });
+  }
+
+  return {
+    items,
+    pageInfo: { currentPage: 1, totalPages: 1, hasNextPage: false }
+  };
+}
+
+export const myPlatformPlatform: PlatformScript = {
+  platformId: 'myplatform',
+  platformName: 'My Platform',
+  urlPatterns: ['*://*.myplatform.com/*'],
+  scrape: scrapeMyPlatform,
+};
+```
+
+2. **Update background.ts** mapping:
+
+```typescript
+// In injectPlatformScript()
+const scriptFiles: Record<string, string> = {
+  myplatform: 'content/myplatform/scrape.js',
+  // ... other platforms
+};
+```
+
+3. **Build extension**:
+
+```bash
+cd browser-extension && npm run build
+```
+
+### Testing
+
+Run integration tests:
+
+```bash
+node test-integration.js
+```
+
+This tests:
+- Platform discovery (4 platforms auto-discovered)
+- Task creation
+- Task polling
+- Task start
+- Result submission
+- Task status retrieval
+- Queue statistics
+
+### Quick Start
+
+See [QUICK_START.md](./QUICK_START.md) for:
+- Installation instructions
+- API usage examples
+- Extension setup
+- Troubleshooting guide
+
+---
+
 ## Key Patterns
 
 ### Adding a New Platform

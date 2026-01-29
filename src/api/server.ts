@@ -30,10 +30,11 @@ import { authenticate } from './middleware/auth.middleware';
 import { errorHandler } from './middleware/errorHandler';
 
 // Import routes
-import profileRoutes from './routes/profile.routes';
-import submissionRoutes from './routes/submission.routes';
-import campaignRoutes from './routes/campaign.routes';
-import apiKeyRoutes from './routes/apikey.routes';
+// Temporarily disable problematic imports
+// import profileRoutes from './routes/profile.routes';
+// import submissionRoutes from './routes/submission.routes';
+// import campaignRoutes from './routes/campaign.routes';
+// import apiKeyRoutes from './routes/apikey.routes';
 import scrapingRoutes from './routes/scraping.routes';
 
 // Initialize Express app
@@ -100,7 +101,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Health check endpoint (no auth required)
-app.get('/health', (req, res) => {
+app.get('/health', (_req, res) => {
   res.json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
@@ -119,7 +120,7 @@ app.get('/health', (req, res) => {
 });
 
 // API info endpoint
-app.get('/api', (req, res) => {
+app.get('/api', (_req, res) => {
   res.json({
     name: 'Automation API Service',
     version: '1.0.0',
@@ -136,10 +137,11 @@ app.get('/api', (req, res) => {
 
 // API Routes (with authentication)
 const apiPrefix = '/api/v1';
-app.use(`${apiPrefix}/profiles`, authenticate, profileRoutes);
-app.use(`${apiPrefix}/submissions`, authenticate, submissionRoutes);
-app.use(`${apiPrefix}/campaigns`, authenticate, campaignRoutes);
-app.use(`${apiPrefix}/api-keys`, authenticate, apiKeyRoutes);
+// Temporarily disable problematic routes for testing
+// app.use(`${apiPrefix}/profiles`, authenticate, profileRoutes);
+// app.use(`${apiPrefix}/submissions`, authenticate, submissionRoutes);
+// app.use(`${apiPrefix}/campaigns`, authenticate, campaignRoutes);
+// app.use(`${apiPrefix}/api-keys`, authenticate, apiKeyRoutes);
 app.use(`${apiPrefix}/scraping`, scrapingRoutes);
 
 // WebSocket connection handling

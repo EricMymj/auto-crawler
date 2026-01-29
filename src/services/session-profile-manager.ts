@@ -316,7 +316,10 @@ export class SessionProfileManager {
       userAgent: profile.settings?.userAgent,
       locale: profile.settings?.locale || 'en-US',
       timezoneId: profile.settings?.timezone || 'America/New_York',
-      proxy: profile.settings?.proxy
+      proxy: profile.settings?.proxy ? {
+        server: profile.settings.proxy.server,
+        bypass: profile.settings.proxy.bypass?.join(','),
+      } : undefined
     });
 
     // Store active context
