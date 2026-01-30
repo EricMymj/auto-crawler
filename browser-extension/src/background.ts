@@ -102,7 +102,7 @@ function showNotification(
 ): void {
   chrome.notifications.create({
     type: 'basic',
-    iconUrl: chrome.runtime.getURL('icon128.png'),
+    iconUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', // Simple 1x1 transparent PNG
     title: title,
     message: message,
     requireInteraction: requiresAction,
