@@ -230,8 +230,11 @@ function formatNumber(num: number): string {
 
 /**
  * Platform registration
+ * Note: Not using 'export' since this script is injected
+ * and registers itself globally on window object
  */
-export const tiktokPlatform: PlatformScript = {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const tiktokPlatform: PlatformScript = {
   platformId: 'tiktok',
   platformName: 'TikTok',
   urlPatterns: [

@@ -25,6 +25,12 @@ interface TaskQueueConfig {
 }
 
 /**
+ * Task executor callback type
+ * Called when a task needs to be executed
+ */
+type TaskExecutor = (task: QueuedTask) => Promise<any>;
+
+/**
  * Task Queue Manager
  * Manages task polling and processing in the extension
  */
@@ -35,9 +41,11 @@ export class TaskQueueManager {
   private config: TaskQueueConfig;
   private pollTimer?: number;
   private isRunning: boolean = false;
+  private taskExecutor: TaskExecutor;
 
-  constructor(apiClient: APIClient, config: Partial<TaskQueueConfig> = {}) {
+  constructor(apiClient: APIClient, taskExecutor: TaskExecutor, config: Partial<TaskQueueConfig> = {}) {
     this.apiClient = apiClient;
+    this.taskExecutor = taskExecutor;
 
     this.config = {
       maxConcurrent: config.maxConcurrent || 3,
@@ -51,12 +59,19 @@ export class TaskQueueManager {
    */
   async start(): Promise<void> {
     if (this.isRunning) {
-      console.log('Task queue is already running');
+      console.log('⚠️  [Task Queue] Already running, skipping start');
       return;
     }
 
     this.isRunning = true;
-    console.log('🔄 Task queue started');
+    const timestamp = new Date().toISOString();
+    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    console.log(`🔄 [Task Queue] STARTING`);
+    console.log(`   └─ Timestamp: ${timestamp}`);
+    console.log(`   └─ Polling interval: ${this.config.pollingInterval}ms`);
+    console.log(`   └─ Max concurrent: ${this.config.maxConcurrent}`);
+    console.log(`   └─ Retry delay: ${this.config.retryDelay}ms`);
+    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
     // Poll immediately
     await this.poll();
@@ -88,26 +103,42 @@ export class TaskQueueManager {
    */
   private schedulePoll(): void {
     if (!this.isRunning) {
+      console.log('⚠️  [Task Queue] Not running, skipping poll schedule');
       return;
     }
 
-    this.pollTimer = window.setTimeout(() => {
+    const nextPollTime = new Date(Date.now() + this.config.pollingInterval);
+    console.log(`⏰ [Task Queue] Next poll scheduled at: ${nextPollTime.toISOString()}`);
+
+    // Use global setTimeout (service workers don't have window)
+    this.pollTimer = setTimeout(() => {
       this.poll().finally(() => {
         if (this.isRunning) {
           this.schedulePoll();
         }
       });
-    }, this.config.pollingInterval);
+    }, this.config.pollingInterval) as unknown as number;
   }
 
   /**
    * Poll for new tasks
    */
   private async poll(): Promise<void> {
+    const timestamp = new Date().toISOString();
+    console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+    console.log(`🔍 [Task Queue] POLLING`);
+    console.log(`   └─ Timestamp: ${timestamp}`);
+
     try {
-      // Only poll if we have capacity
-      if (this.processing.size >= this.config.maxConcurrent) {
-        console.log('⏳ At max capacity, skipping poll');
+      // Check capacity
+      const processingCount = this.processing.size;
+      const availableSlots = this.config.maxConcurrent - processingCount;
+
+      console.log(`   └─ Processing: ${processingCount}/${this.config.maxConcurrent}`);
+      console.log(`   └─ Available slots: ${availableSlots}`);
+
+      if (processingCount >= this.config.maxConcurrent) {
+        console.log(`⏳ [Task Queue] At max capacity, skipping poll`);
         return;
       }
 
@@ -115,15 +146,22 @@ export class TaskQueueManager {
       const tasks = await this.apiClient.pollTasks();
 
       if (tasks.length === 0) {
+        console.log(`   └─ No new tasks found`);
+        console.log(`   └─ Current queue size: ${this.queue.size}`);
         return;
       }
 
-      console.log(`📥 Received ${tasks.length} tasks from API`);
+      console.log(`📥 [Task Queue] Received ${tasks.length} tasks from API`);
 
       // Add tasks to queue
+      let addedCount = 0;
+      let skippedCount = 0;
+
       for (const task of tasks) {
         // Check if already in queue
         if (this.queue.has(task.id)) {
+          console.log(`⚠️  [Task Queue] Task ${task.id} already in queue, skipping`);
+          skippedCount++;
           continue;
         }
 
@@ -139,13 +177,18 @@ export class TaskQueueManager {
           addedAt: new Date(task.createdAt),
         });
 
-        console.log(`✅ Added task ${task.id} to queue`);
+        addedCount++;
+        console.log(`✅ [Task Queue] Added task ${task.id.substring(0, 8)}... (${task.platformId} - ${task.action})`);
       }
+
+      console.log(`   └─ Added: ${addedCount}, Skipped: ${skippedCount}`);
+      console.log(`   └─ Total queue size: ${this.queue.size}`);
 
       // Process tasks
       await this.processQueue();
     } catch (error) {
-      console.error('❌ Error polling tasks:', error);
+      console.error(`❌ [Task Queue] Error polling tasks:`, error);
+      console.error(`   └─ Error message: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -158,6 +201,14 @@ export class TaskQueueManager {
       t => t.status === 'pending'
     );
 
+    console.log(`🔧 [Task Queue] Processing queue...`);
+    console.log(`   └─ Pending tasks: ${pendingTasks.length}`);
+
+    if (pendingTasks.length === 0) {
+      console.log(`   └─ No pending tasks to process`);
+      return;
+    }
+
     // Sort by priority (not implemented yet, using FIFO)
     pendingTasks.sort((a, b) =>
       a.addedAt.getTime() - b.addedAt.getTime()
@@ -165,34 +216,52 @@ export class TaskQueueManager {
 
     // Process as many as we have capacity for
     const availableSlots = this.config.maxConcurrent - this.processing.size;
+    const toProcess = pendingTasks.slice(0, availableSlots);
 
-    for (const task of pendingTasks.slice(0, availableSlots)) {
+    console.log(`   └─ Available slots: ${availableSlots}`);
+    console.log(`   └─ Tasks to process: ${toProcess.length}`);
+
+    for (const task of toProcess) {
       await this.processTask(task);
     }
   }
 
   /**
    * Process a single task
-   * This is a placeholder - actual implementation will be in background.ts
+   * Calls the task executor callback to execute the task
    */
   async processTask(task: QueuedTask): Promise<void> {
+    const timestamp = new Date().toISOString();
+    console.log(`⚙️  [Task Queue] Processing task: ${task.id.substring(0, 8)}...`);
+    console.log(`   └─ Timestamp: ${timestamp}`);
+    console.log(`   └─ Platform: ${task.platformId}`);
+    console.log(`   └─ Action: ${task.action}`);
+    console.log(`   └─ Target:`, task.target);
+
     try {
-      // Mark as processing
+      // Mark as processing locally
       task.status = 'processing';
       task.startedAt = new Date();
       this.processing.add(task.id);
 
-      // Notify background script to execute task
-      // This will be handled by sending a message to the content script
-      console.log(`⚙️ Processing task ${task.id} for ${task.platformId}`);
+      console.log(`   └─ Status changed to: processing (local)`);
+      console.log(`   └─ Notifying API server...`);
 
-      // Emit event for background script to handle
-      chrome.runtime.sendMessage({
-        type: 'EXECUTE_TASK',
-        task: task,
-      });
+      // Notify API server that we're starting this task
+      await this.apiClient.startTask(task.id);
+
+      console.log(`   └─ API notified, calling task executor...`);
+
+      // Call the task executor callback to execute the task
+      const result = await this.taskExecutor(task);
+
+      console.log(`✅ [Task Queue] Task executed successfully`);
+      console.log(`   └─ Result:`, result);
+
+      // Complete the task with the result
+      await this.completeTask(task.id, result);
     } catch (error) {
-      console.error(`❌ Error processing task ${task.id}:`, error);
+      console.error(`❌ [Task Queue] Error processing task ${task.id}:`, error);
       await this.handleTaskFailure(task.id, error);
     }
   }
@@ -262,6 +331,7 @@ export class TaskQueueManager {
         `🔄 Retrying task ${taskId} in ${retryDelay}ms (attempt ${task.retryCount}/${task.maxRetries})`
       );
 
+      // Use global setTimeout (service workers don't have window)
       setTimeout(() => {
         this.processTask(task);
       }, retryDelay);

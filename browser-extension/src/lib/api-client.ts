@@ -137,11 +137,32 @@ export class APIClient {
    */
   async pollTasks(platformId?: string): Promise<ScrapingTask[]> {
     const platformParam = platformId ? `?platformId=${platformId}` : '';
-    const response = await this.request(
-      `/api/v1/scraping/tasks/pending${platformParam}`
-    );
+    const timestamp = new Date().toISOString();
+    const url = `/api/v1/scraping/tasks/pending${platformParam}`;
 
-    return response.tasks || [];
+    console.log(`🔍 [API Client] Polling for tasks...`);
+    console.log(`   └─ Timestamp: ${timestamp}`);
+    console.log(`   └─ URL: ${this.config.baseURL}${url}`);
+    console.log(`   └─ Platform: ${platformId || 'all'}`);
+
+    try {
+      const response = await this.request(url);
+
+      const tasks = response.tasks || [];
+      console.log(`✅ [API Client] Poll successful`);
+      console.log(`   └─ Tasks received: ${tasks.length}`);
+
+      if (tasks.length > 0) {
+        console.log(`   └─ Task IDs:`, tasks.map(t => t.id));
+        console.log(`   └─ Platforms:`, tasks.map(t => t.platformId));
+        console.log(`   └─ Actions:`, tasks.map(t => t.action));
+      }
+
+      return tasks;
+    } catch (error) {
+      console.error(`❌ [API Client] Poll failed:`, error);
+      throw error;
+    }
   }
 
   /**

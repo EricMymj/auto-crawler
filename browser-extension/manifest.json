@@ -12,22 +12,28 @@
     "alarms"
   ],
   "host_permissions": [
-    "https://www.hot100.ai/*",
-    "https://auth.hot100.ai/*",
-    "https://www.producthunt.com/*",
-    "https://*.twitter.com/*",
-    "https://*.x.com/*",
-    "https://www.linkedin.com/*",
-    "https://www.tiktok.com/*",
-    "https://*.tiktok.com/*",
     "http://localhost:4000/*",
-    "https://*.production.com/*"
+    "https://www.hot100.ai/*",
+    "https://www.producthunt.com/*",
+    "https://www.tiktok.com/*",
+    "https://*.tiktok.com/*"
   ],
   "background": {
-    "service_worker": "dist/background.js"
+    "service_worker": "dist/background.js",
+    "type": "module"
   },
   "action": {
-    "default_popup": "popup-config.html"
+    "default_popup": "popup-config.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   },
   "web_accessible_resources": [
     {

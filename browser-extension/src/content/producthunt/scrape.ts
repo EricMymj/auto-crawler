@@ -340,8 +340,11 @@ function cleanText(text: string): string {
 
 /**
  * Platform registration
+ * Note: Not using 'export' since this script is injected
+ * and registers itself globally on window object
  */
-export const producthuntPlatform: PlatformScript = {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const producthuntPlatform: PlatformScript = {
   platformId: 'producthunt',
   platformName: 'Product Hunt',
   urlPatterns: [

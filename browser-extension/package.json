@@ -3,8 +3,8 @@
   "version": "2.0.0",
   "description": "Browser extension for Hot100.ai automation",
   "scripts": {
-    "build": "tsc",
-    "build:bundle": "node build-bundle.js",
+    "build": "node build-bundle.js",
+    "build:tsc": "tsc",
     "watch": "tsc --watch",
     "clean": "rm -rf dist"
   },

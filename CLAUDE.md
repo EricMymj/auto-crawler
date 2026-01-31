@@ -2,6 +2,18 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Project Brief
+
+**Hot100.ai Auto-Crawler** is a multi-platform automation system (v5.0.0) for:
+- **Content Submission**: Automated submission to Product Hunt, Hot100.ai, Twitter/X, LinkedIn, Facebook
+- **Web Scraping**: Browser extension-based scraping of TikTok profiles, Product Hunt listings, Hot100.ai products
+- **Profile Management**: Cloud-synced browser session profiles with Supabase backend
+- **Campaign Management**: Multi-platform campaign orchestration with scheduling
+
+**Tech Stack**: TypeScript, Node.js, Express, Playwright, Chrome Extension (Manifest V3), Supabase, Bull Queue
+
+---
+
 ## Project Overview
 
 This is a **multi-platform automation system** for submitting content, products, and campaigns across various platforms (Product Hunt, Hot100.ai, Twitter/X, LinkedIn, Facebook). The system consists of:
@@ -9,26 +21,29 @@ This is a **multi-platform automation system** for submitting content, products,
 1. **CLI Tools** - Node.js/TypeScript command-line interfaces for profile management and submissions
 2. **API Service** - Express-based REST API with WebSocket support for real-time updates
 3. **Automation SDK** - TypeScript/JavaScript SDK for programmatic access
-4. **Browser Extension** - Chrome extension for assisted submissions
+4. **Browser Extension** - Chrome Manifest V3 extension for web scraping
 5. **Platform Adapters** - Plugin architecture supporting multiple platforms
 
 ## Development Commands
 
 ### Build & Development
 ```bash
-# Build all TypeScript to JavaScript
+# Build main TypeScript code
 npm run build
 
-# Build only the main source
-npm run build
+# Build browser extension (uses esbuild for bundling)
+cd browser-extension && npm run build
 
-# Build browser extension
-npm run build:extension
+# Build extension with TypeScript only (no bundling)
+cd browser-extension && npm run build:tsc
 
 # Development mode (run TypeScript directly without building)
 npm run dev:submit          # Run main automation script
 npm run dev:monitor         # Run API monitor
 npm run dev:profiles        # Run profile CLI
+
+# Clean all build artifacts
+npm run clean
 ```
 
 ### Running the System
@@ -140,9 +155,48 @@ npm run clean    # Remove dist, browser-profiles, and metadata
 ### Browser Extension
 
 Located in `browser-extension/`:
-- Chrome extension for assisted form filling
-- Captures API requests from target websites
-- Helps with manual login flows
+- **Chrome Manifest V3 Extension** for web scraping
+- Polls API for scraping tasks (30s interval, configurable)
+- Dynamically injects platform-specific content scripts
+- Local task queue with retry logic and exponential backoff
+
+**Build System**: Uses **esbuild** for proper bundling:
+- Background script → ES Module format (Manifest V3 requirement)
+- Popup script → IIFE format
+- Content scripts → IIFE format (no ES exports - uses global registration)
+- Library files → IIFE format
+
+**Key Files**:
+- `src/background.ts` - Service worker with task polling and script injection
+- `src/popup-config.ts` - Configuration popup UI
+- `src/lib/api-client.ts` - API communication layer
+- `src/lib/task-queue.ts` - Local task queue management
+- `src/content/{platform}/scrape.ts` - Platform scrapers (auto-register globally)
+
+**Important Implementation Details**:
+
+1. **Content Scripts**: Must NOT use `export` statements. They register themselves globally on `window.__{platformId}_scraper__`.
+
+2. **Service Worker Compatibility**:
+   - Use `setTimeout()` directly, NOT `window.setTimeout()` (service workers don't have `window`)
+   - Proper initialization guards to prevent duplicate initialization
+   - Service worker lifecycle handlers (`onSuspend`, `onSuspendCanceled`)
+
+3. **Task Lifecycle**:
+   - Before executing tasks, extension calls `apiClient.startTask(taskId)` to notify API server
+   - This changes task status from "pending" to "processing" on the server
+   - Then executes scraping and submits result via `apiClient.submitResult()`
+
+4. **Tab Management**:
+   - Uses `task.target.url` for navigation (not base platform URL)
+   - Looks for exact URL match first to reuse tabs
+   - Navigates existing platform tabs to new target URLs
+   - Platform-specific timeouts: TikTok (30s), Product Hunt (15s), Hot100.ai (10s), Default (20s)
+
+5. **Configuration**:
+   - API URL and key stored in `chrome.storage.local`
+   - Configurable polling interval (10-300 seconds)
+   - Extension popup for configuration and status monitoring
 
 ### SDK
 
@@ -287,7 +341,7 @@ interface PlatformScript {
 import { ScrapingTask } from '../../lib/api-client';
 import { ScrapingResult, PlatformScript } from '../../lib/platform-registry';
 
-export async function scrapeMyPlatform(task: ScrapingTask): Promise<ScrapingResult> {
+async function scrapeMyPlatform(task: ScrapingTask): Promise<ScrapingResult> {
   const items = [];
 
   // Your scraping logic
@@ -309,25 +363,37 @@ export async function scrapeMyPlatform(task: ScrapingTask): Promise<ScrapingResu
   };
 }
 
-export const myPlatformPlatform: PlatformScript = {
+// Platform registration (NO export - uses global registration)
+const myPlatformPlatform: PlatformScript = {
   platformId: 'myplatform',
   platformName: 'My Platform',
   urlPatterns: ['*://*.myplatform.com/*'],
   scrape: scrapeMyPlatform,
 };
+
+// Auto-register on load
+if (typeof window !== 'undefined') {
+  (window as any).__myplatform_scraper__ = myPlatformPlatform;
+  console.log('✅ My Platform scraper loaded');
+}
 ```
 
-2. **Update background.ts** mapping:
+2. **Update `browser-extension/build-bundle.js`** to include the new script:
 
-```typescript
-// In injectPlatformScript()
-const scriptFiles: Record<string, string> = {
-  myplatform: 'content/myplatform/scrape.js',
-  // ... other platforms
-};
+```javascript
+const contentScripts = [
+  'src/content/hot100ai/scrape.ts',
+  'src/content/producthunt/scrape.ts',
+  'src/content/tiktok/scrape.ts',
+  'src/content/myplatform/scrape.ts', // Add this line
+];
 ```
 
-3. **Build extension**:
+3. **Update `browser-extension/manifest.json`**:
+   - Add host permission for the platform
+   - Add web accessible resource for the scraper
+
+4. **Build extension**:
 
 ```bash
 cd browser-extension && npm run build
@@ -352,11 +418,18 @@ This tests:
 
 ### Quick Start
 
-See [QUICK_START.md](./QUICK_START.md) for:
-- Installation instructions
-- API usage examples
-- Extension setup
-- Troubleshooting guide
+See documentation:
+- [QUICK_START.md](./QUICK_START.md) - Main project quick start
+- [SCRAPING_QUICK_START.md](./SCRAPING_QUICK_START.md) - Scraping-specific guide
+- [browser-extension/README.md](./browser-extension/README.md) - Extension documentation
+
+### Supported Scraping Platforms
+
+| Platform | Platform ID | Scraper Location | Status |
+|----------|-------------|------------------|--------|
+| TikTok | `tiktok` | `content/tiktok/scrape.ts` | ✅ Active |
+| Product Hunt | `producthunt` | `content/producthunt/scrape.ts` | ✅ Active |
+| Hot100.ai | `hot100ai` | `content/hot100ai/scrape.ts` | ✅ Active |
 
 ---
 
@@ -437,7 +510,27 @@ Migrations in `supabase/migrations/`:
 
 ## Testing
 
-Currently no automated tests. When adding:
+**Browser Extension Testing**:
+- `test-extension-build.js` - Automated build verification (15 tests)
+  - Verifies file existence, manifest validity, content script patterns
+- `EXTENSION_TEST_GUIDE.md` - Comprehensive manual testing guide
+  - Service worker testing, popup testing, content script testing
+
+Run extension build tests:
+```bash
+cd browser-extension && node test-extension-build.js
+```
+
+**Main Project Testing**:
+- `test-integration.js` - API integration tests
+  - Platform discovery, task creation, polling, result submission
+
+Run integration tests:
+```bash
+node test-integration.js
+```
+
+**Future Tests**:
 - Unit tests for adapter logic
 - Integration tests for API endpoints
 - E2E tests with Playwright for browser automation
@@ -451,24 +544,100 @@ Currently no automated tests. When adding:
 - **Profile Rotation**: System automatically rotates profiles to distribute load
 - **Platform Changes**: Adapters may break if target platforms change their UI/API
 
+## Browser Extension - Common Issues & Fixes
+
+### Issue: "window is not defined" in Service Worker
+**Cause**: Using `window.setTimeout()` instead of global `setTimeout()`
+**Fix**: Service workers don't have access to `window` object. Use `setTimeout()` directly without the `window.` prefix.
+
+### Issue: "Task is not in processing state"
+**Cause**: Extension marks task as processing locally but doesn't notify API server
+**Fix**: Call `await apiClient.startTask(taskId)` before executing the task. This tells the API to change status from "pending" to "processing".
+
+### Issue: Extension keeps loading same page (e.g., @zachking) for different tasks
+**Cause**: Tab finding logic uses base platform URL instead of actual target URL from task
+**Fix**: Use `task.target.url` for navigation. When reusing tabs, navigate them to the new target URL.
+
+### Issue: Tab timeout errors
+**Cause**: Default timeout too short for slow-loading platforms
+**Fix**: Platform-specific timeouts:
+- TikTok: 30 seconds (lazy loading)
+- Product Hunt: 15 seconds (lots of content)
+- Hot100.ai: 10 seconds (fast)
+- Default: 20 seconds
+
+### Issue: Extension won't load (inactive in chrome://extensions/)
+**Cause**: Missing icon files referenced in manifest.json
+**Fix**: Create icon files (16x16, 48x48, 128x128) or remove icon references from manifest
+
+### Issue: Content script not loading
+**Cause**: Using `export` statements in content scripts
+**Fix**: Content scripts must use IIFE format and register globally:
+```typescript
+// Wrong:
+export const platform = { ... };
+
+// Correct:
+const platform = { ... };
+if (typeof window !== 'undefined') {
+  (window as any).__platform_scraper__ = platform;
+}
+```
+
+### Debugging Extension Service Worker
+1. Go to `chrome://extensions/`
+2. Find your extension and click "Service worker" link
+3. Check console for errors
+4. Use `console.log()` extensively for debugging
+
+### Debugging Content Scripts
+1. Open the target webpage (e.g., tiktok.com/@username)
+2. Open DevTools (F12)
+3. Check Console tab for content script logs
+4. Verify scraper loaded: `window.__tiktok_scraper__` should be defined
+
 ## File Organization
 
 ```
-src/
-├── adapters/           # Platform adapter implementations
-├── api/                # API server (Express, Socket.IO)
-│   ├── middleware/     # Auth, error handling, rate limiting
-│   ├── routes/         # REST endpoints
-│   └── services/       # Database, queue services
-├── cli/                # Command-line tools
-├── services/           # Core business logic
-│   ├── submission-orchestrator.ts
-│   ├── session-profile-manager.ts
-│   ├── campaign-manager.ts
-│   └── content-template-engine.ts
-└── types/              # TypeScript definitions
-
-sdk/                    # Automation SDK (published separately)
-browser-extension/      # Chrome extension
-supabase/              # Database migrations
+project-root/
+├── src/
+│   ├── adapters/           # Platform adapter implementations
+│   ├── api/                # API server (Express, Socket.IO)
+│   │   ├── middleware/     # Auth, error handling, rate limiting
+│   │   ├── routes/         # REST endpoints (scraping, profiles, campaigns)
+│   │   └── services/       # Database, queue services
+│   ├── cli/                # Command-line tools
+│   ├── services/           # Core business logic
+│   │   ├── submission-orchestrator.ts
+│   │   ├── session-profile-manager.ts
+│   │   ├── campaign-manager.ts
+│   │   ├── scraping-queue.ts
+│   │   └── adapter-registry.ts
+│   └── types/              # TypeScript definitions
+│
+├── browser-extension/      # Chrome Manifest V3 Extension
+│   ├── src/
+│   │   ├── background.ts          # Service worker
+│   │   ├── popup-config.ts        # Popup UI logic
+│   │   ├── lib/                   # API client, task queue
+│   │   └── content/
+│   │       ├── hot100ai/scrape.ts
+│   │       ├── producthunt/scrape.ts
+│   │       └── tiktok/scrape.ts
+│   ├── dist/               # Built output (generated)
+│   ├── icons/              # Extension icons (16, 48, 128)
+│   ├── manifest.json
+│   ├── build-bundle.js     # esbuild configuration
+│   ├── package.json
+│   ├── test-extension-build.js    # Build verification tests
+│   └── EXTENSION_TEST_GUIDE.md    # Manual testing guide
+│
+├── sdk/                    # Automation SDK (published separately)
+├── supabase/              # Database migrations
+├── admin.html             # Admin dashboard UI
+├── test-integration.js    # API integration tests
+├── CLAUDE.md              # This file (AI assistant context)
+├── README.md              # Project README
+├── QUICK_START.md         # Quick start guide
+└── SCRAPING_QUICK_START.md # Scraping-specific guide
 ```

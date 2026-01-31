@@ -10,52 +10,113 @@ import { TaskQueueManager } from './lib/task-queue';
 // Global instances
 let apiClient: APIClient | null = null;
 let taskQueue: TaskQueueManager | null = null;
+let isInitialized = false;
+let initPromise: Promise<void> | null = null;
 
 /**
  * Initialize extension on installation or startup
  */
-async function initialize() {
-  console.log('🚀 Initializing extension...');
-
-  try {
-    // Load configuration from storage
-    const config = await loadConfig();
-
-    // Initialize API client
-    apiClient = new APIClient({
-      baseURL: config.apiURL || 'http://localhost:4000',
-      apiKey: config.apiKey!,
-      pollingInterval: config.pollingInterval || 30000,
-      timeout: 30000,
-    });
-
-    // Initialize task queue
-    taskQueue = new TaskQueueManager(apiClient, {
-      maxConcurrent: 3,
-      pollingInterval: config.pollingInterval || 30000,
-      retryDelay: 60000,
-    });
-
-    // Start polling for tasks
-    await taskQueue.start();
-
-    console.log('✅ Extension initialized successfully');
-    console.log(`📡 API server: ${config.apiURL || 'http://localhost:4000'}`);
-    console.log(`🔑 API key: ${config.apiKey?.substring(0, 10)}...`);
-
-    // Show notification
-    showNotification('Extension Started', 'Ready to scrape tasks!');
-  } catch (error) {
-    console.error('❌ Initialization failed:', error);
-
-    if (error instanceof Error && error.message.includes('API key')) {
-      showNotification(
-        'Setup Required',
-        'Please set your API key in the extension popup.',
-        true
-      );
-    }
+async function initialize(): Promise<void> {
+  // Prevent multiple simultaneous initializations
+  if (initPromise) {
+    console.log('⏳ [Background] Initialization already in progress, waiting...');
+    return initPromise;
   }
+
+  // If already initialized, just return
+  if (isInitialized && apiClient && taskQueue) {
+    console.log('✅ [Background] Already initialized, skipping');
+    return;
+  }
+
+  // Create initialization promise
+  initPromise = (async () => {
+    const timestamp = new Date().toISOString();
+    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    console.log(`🚀 [Background] INITIALIZING EXTENSION`);
+    console.log(`   └─ Timestamp: ${timestamp}`);
+    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+    try {
+      // Stop existing task queue if running
+      if (taskQueue) {
+        console.log('🛑 [Background] Stopping existing task queue...');
+        taskQueue.stop();
+        taskQueue = null;
+      }
+
+      // Load configuration from storage
+      console.log(`📂 [Background] Loading configuration from storage...`);
+      const config = await loadConfig();
+
+      console.log(`✅ [Background] Configuration loaded:`);
+      console.log(`   └─ API URL: ${config.apiURL || 'http://localhost:4000'}`);
+      console.log(`   └─ API Key: ${config.apiKey ? config.apiKey.substring(0, 10) + '...' : 'NOT SET'}`);
+      console.log(`   └─ Polling Interval: ${config.pollingInterval || 30000}ms`);
+
+      if (!config.apiKey) {
+        throw new Error('API key not configured');
+      }
+
+      // Initialize API client
+      console.log(`🔌 [Background] Initializing API client...`);
+      apiClient = new APIClient({
+        baseURL: config.apiURL || 'http://localhost:4000',
+        apiKey: config.apiKey!,
+        pollingInterval: config.pollingInterval || 30000,
+        timeout: 30000,
+      });
+      console.log(`✅ [Background] API client initialized`);
+
+      // Initialize task queue
+      console.log(`📋 [Background] Initializing task queue...`);
+      taskQueue = new TaskQueueManager(
+        apiClient,
+        executeTaskInContentScript, // Pass the executor function
+        {
+          maxConcurrent: 3,
+          pollingInterval: config.pollingInterval || 30000,
+          retryDelay: 60000,
+        }
+      );
+      console.log(`✅ [Background] Task queue initialized`);
+
+      // Start polling for tasks
+      console.log(`▶️  [Background] Starting task queue...`);
+      await taskQueue.start();
+      console.log(`✅ [Background] Task queue started`);
+
+      isInitialized = true;
+
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log('🎉 [Background] INITIALIZED SUCCESSFULLY');
+      console.log(`   └─ API server: ${config.apiURL || 'http://localhost:4000'}`);
+      console.log(`   └─ API key: ${config.apiKey?.substring(0, 10)}...`);
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+      // Show notification
+      showNotification('Extension Started', 'Ready to scrape tasks!');
+    } catch (error) {
+      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.error('❌ [Background] INITIALIZATION FAILED');
+      console.error(`   └─ Error: ${error instanceof Error ? error.message : String(error)}`);
+      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+      if (error instanceof Error && error.message.includes('API key')) {
+        showNotification(
+          'Setup Required',
+          'Please set your API key in the extension popup.',
+          true
+        );
+      }
+      // Re-throw so caller knows initialization failed
+      throw error;
+    } finally {
+      initPromise = null;
+    }
+  })();
+
+  return initPromise;
 }
 
 /**
@@ -113,7 +174,11 @@ function showNotification(
  * Handle message from content scripts or popup
  */
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  console.log('📨 Received message:', message.type);
+  const timestamp = new Date().toISOString();
+  console.log(`📨 [Background] Message received: ${message.type}`);
+  console.log(`   └─ Timestamp: ${timestamp}`);
+  console.log(`   └─ Sender tab: ${sender.tab?.id || 'background'}`);
+  console.log(`   └─ Message:`, message);
 
   switch (message.type) {
     case 'GET_STATUS':
@@ -214,16 +279,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case 'UPDATE_CONFIG':
       // Update configuration
       saveConfig(message.config)
-        .then(() => {
-          // Restart with new config
-          if (taskQueue) {
-            taskQueue.stop();
+        .then(async () => {
+          // Reset initialized flag so initialize() will run
+          isInitialized = false;
+
+          // Re-initialize with new config
+          try {
+            await initialize();
+            sendResponse({ success: true });
+          } catch (error) {
+            sendResponse({
+              success: false,
+              error: error instanceof Error ? error.message : String(error)
+            });
           }
-          if (apiClient) {
-            apiClient.updateConfig(message.config);
-          }
-          initialize(); // Re-initialize with new config
-          sendResponse({ success: true });
         })
         .catch((error) => {
           sendResponse({ success: false, error: error.message });
@@ -239,19 +308,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true; // Async response
       break;
 
-    case 'EXECUTE_TASK':
-      // Execute a scraping task in content script
-      // This is triggered by the task queue
-      executeTaskInContentScript(message.task, sender.tab?.id)
-        .then((result) => {
-          sendResponse({ success: true, result });
-        })
-        .catch((error) => {
-          sendResponse({ success: false, error: error.message });
-        });
-      return true; // Async response
-      break;
-
     default:
       sendResponse({ success: false, error: 'Unknown message type' });
   }
@@ -263,33 +319,90 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
  * Execute a task in the content script
  */
 async function executeTaskInContentScript(task: any, _tabId?: number): Promise<any> {
-  console.log(`🎯 Executing task ${task.id} in content script`);
+  const timestamp = new Date().toISOString();
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log(`🎯 [Background] EXECUTING TASK`);
+  console.log(`   └─ Task ID: ${task.id}`);
+  console.log(`   └─ Timestamp: ${timestamp}`);
+  console.log(`   └─ Platform: ${task.platformId}`);
+  console.log(`   └─ Action: ${task.action}`);
+  console.log(`   └─ Target:`, task.target);
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
   try {
     // Find the active tab for the platform
+    console.log(`🔍 [Background] Looking for tab on ${task.platformId}...`);
     const tab = await findOrCreateTabForTask(task);
 
     if (!tab || !tab.id) {
       throw new Error('No active tab found for platform');
     }
 
+    console.log(`✅ [Background] Tab found/created:`);
+    console.log(`   └─ Tab ID: ${tab.id}`);
+    console.log(`   └─ URL: ${tab.url}`);
+    console.log(`   └─ Status: ${tab.status}`);
+
     // Wait for tab to be ready
-    await waitForTabReady(tab.id);
+    console.log(`⏳ [Background] Waiting for tab to be ready...`);
+    await waitForTabReady(tab.id, task.platformId);
+    console.log(`✅ [Background] Tab is ready`);
 
     // Inject platform-specific scraper script first
+    console.log(`📜 [Background] Injecting platform script for ${task.platformId}...`);
     await injectPlatformScript(tab.id, task.platformId);
+    console.log(`✅ [Background] Platform script injected`);
+
+    // Wait a bit for the script to register itself globally
+    // This fixes a race condition where we try to use the scraper before it's registered
+    console.log(`⏳ [Background] Waiting for scraper to register...`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    console.log(`✅ [Background] Scraper ready`);
+
+    // Verify the scraper is available
+    const checkScraper = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (platformId: string) => {
+        return typeof (window as any)[`__${platformId}_scraper__`] !== 'undefined';
+      },
+      args: [task.platformId],
+    });
+
+    if (!checkScraper?.[0]?.result) {
+      throw new Error(`Platform scraper not loaded for: ${task.platformId}. Try reloading the page.`);
+    }
+
+    console.log(`✅ [Background] Platform scraper verified`);
 
     // Then inject and execute the scraping logic
-    const result = await chrome.scripting.executeScript({
+    console.log(`🔧 [Background] Executing scrape function...`);
+    const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: scrapePage,
       args: [task],
     });
 
+    console.log(`✅ [Background] Scrape executed, results:`, results?.length);
+
     // Return the scraping result
-    return result?.[0]?.result;
+    const result = results?.[0]?.result;
+
+    if (result) {
+      console.log(`📊 [Background] Scraping result:`);
+      console.log(`   └─ Success: ${result.success}`);
+      console.log(`   └─ Items: ${result.data?.items?.length || 0}`);
+      if (result.data?.items?.length > 0) {
+        console.log(`   └─ First item:`, result.data.items[0]);
+      }
+    } else {
+      console.warn(`⚠️  [Background] No result returned from scraping`);
+    }
+
+    return result;
   } catch (error) {
-    console.error('❌ Error executing task:', error);
+    console.error(`❌ [Background] Error executing task ${task.id}:`, error);
+    console.error(`   └─ Error message: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`   └─ Stack: ${error instanceof Error ? error.stack : 'N/A'}`);
     throw error;
   }
 }
@@ -298,21 +411,25 @@ async function executeTaskInContentScript(task: any, _tabId?: number): Promise<a
  * Inject platform-specific scraper script
  */
 async function injectPlatformScript(tabId: number, platformId: string): Promise<void> {
-  console.log(`📜 Loading platform script for: ${platformId}`);
+  console.log(`📜 [Background] Loading platform script...`);
+  console.log(`   └─ Platform: ${platformId}`);
+  console.log(`   └─ Tab ID: ${tabId}`);
 
-  // Map platform IDs to script files
+  // Map platform IDs to script files (relative to extension root, must include dist/ prefix)
   const scriptFiles: Record<string, string> = {
-    hot100ai: 'content/hot100ai/scrape.js',
-    producthunt: 'content/producthunt/scrape.js',
-    tiktok: 'content/tiktok/scrape.js',
+    hot100ai: 'dist/content/hot100ai/scrape.js',
+    producthunt: 'dist/content/producthunt/scrape.js',
+    tiktok: 'dist/content/tiktok/scrape.js',
   };
 
   const scriptFile = scriptFiles[platformId];
 
   if (!scriptFile) {
-    console.warn(`⚠️ No script file defined for platform: ${platformId}`);
+    console.warn(`⚠️  [Background] No script file defined for platform: ${platformId}`);
     return;
   }
+
+  console.log(`   └─ Script file: ${scriptFile}`);
 
   try {
     // Inject the platform script
@@ -321,42 +438,102 @@ async function injectPlatformScript(tabId: number, platformId: string): Promise<
       files: [scriptFile],
     });
 
-    console.log(`✅ Platform script injected: ${scriptFile}`);
+    console.log(`✅ [Background] Platform script injected successfully`);
   } catch (error) {
-    console.error(`❌ Failed to inject platform script: ${error}`);
+    console.error(`❌ [Background] Failed to inject platform script:`);
+    console.error(`   └─ Error: ${error instanceof Error ? error.message : String(error)}`);
     throw error;
   }
 }
 
 /**
  * Wait for tab to be ready (page loaded)
+ * @param tabId The tab ID to wait for
+ * @param platformId Platform ID for platform-specific timeouts
  */
-async function waitForTabReady(tabId: number, timeout: number = 10000): Promise<void> {
+async function waitForTabReady(tabId: number, platformId?: string): Promise<void> {
   const startTime = Date.now();
 
-  while (Date.now() - startTime < timeout) {
-    const tab = await chrome.tabs.get(tabId);
+  // Platform-specific timeouts (in milliseconds)
+  const platformTimeouts: Record<string, number> = {
+    tiktok: 30000,        // TikTok can be slow with lazy loading
+    producthunt: 15000,  // Product Hunt has lots of content
+    hot100ai: 10000,       // Hot100.ai is relatively fast
+    default: 20000,         // Default 20 seconds
+  };
 
-    if (tab.status === 'complete') {
-      console.log(`✅ Tab ${tabId} is ready`);
-      return;
+  const timeout = platformId ? (platformTimeouts[platformId] || platformTimeouts.default) : platformTimeouts.default;
+  const checkInterval = 200;
+
+  console.log(`⏳ [Background] Waiting for tab ${tabId} to load...`);
+  console.log(`   └─ Platform: ${platformId || 'unknown'}`);
+  console.log(`   └─ Timeout: ${timeout}ms`);
+
+  while (Date.now() - startTime < timeout) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+
+      // Check if tab still exists (might have been closed)
+      if (!tab) {
+        throw new Error(`Tab ${tabId} was closed`);
+      }
+
+      if (tab.status === 'complete') {
+        const elapsed = Date.now() - startTime;
+        console.log(`✅ [Background] Tab ${tabId} is ready (waited ${elapsed}ms)`);
+        return;
+      }
+
+      // Log progress every 5 seconds
+      const elapsed = Date.now() - startTime;
+      if (elapsed > 0 && elapsed % 5000 < 200) {
+        console.log(`⏳ [Background] Still waiting for tab ${tabId}... (${elapsed}/${timeout}ms)`);
+      }
+    } catch (error) {
+      // Tab might have been closed
+      throw new Error(`Tab ${tabId} error: ${error instanceof Error ? error.message : String(error)}`);
     }
 
-    // Wait 100ms before checking again
-    await new Promise(resolve => setTimeout(resolve, 100));
+    // Wait before checking again
+    await new Promise(resolve => setTimeout(resolve, checkInterval));
   }
 
-  throw new Error(`Tab ${tabId} did not load within ${timeout}ms`);
+  const elapsed = Date.now() - startTime;
+  throw new Error(`Tab ${tabId} did not load within ${timeout}ms (waited ${elapsed}ms). The page might be slow or blocked by anti-bot measures. Try navigating manually first.`);
 }
 
 /**
  * Find or create a tab for the task
  */
 async function findOrCreateTabForTask(task: any): Promise<chrome.tabs.Tab | undefined> {
+  console.log(`🔎 [Background] Finding or creating tab for task...`);
+  console.log(`   └─ Platform: ${task.platformId}`);
+
+  // Get the actual target URL from the task
+  const targetURL = task.target?.url;
+
+  if (!targetURL) {
+    throw new Error(`Task has no target URL: ${JSON.stringify(task.target)}`);
+  }
+
+  console.log(`   └─ Target URL: ${targetURL}`);
+
   // Get all tabs
   const tabs = await chrome.tabs.query({});
+  console.log(`   └─ Total tabs open: ${tabs.length}`);
 
-  // Look for a tab on the target platform
+  // Look for an existing tab with the exact same URL
+  const exactMatchTab = tabs.find((tab) => tab.url === targetURL);
+
+  if (exactMatchTab) {
+    console.log(`✅ [Background] Found tab with exact URL match:`);
+    console.log(`   └─ Tab ID: ${exactMatchTab.id}`);
+    console.log(`   └─ URL: ${exactMatchTab.url}`);
+    console.log(`   └─ Status: ${exactMatchTab.status}`);
+    return exactMatchTab;
+  }
+
+  // Look for tabs on the same platform that we can reuse
   const platformURLs: Record<string, string> = {
     hot100ai: 'https://www.hot100.ai',
     producthunt: 'https://www.producthunt.com',
@@ -365,21 +542,46 @@ async function findOrCreateTabForTask(task: any): Promise<chrome.tabs.Tab | unde
     tiktok: 'https://www.tiktok.com',
   };
 
-  const targetURL = platformURLs[task.platformId];
+  const platformBaseURL = platformURLs[task.platformId];
+  const platformTabs = tabs.filter((tab) => tab.url && tab.url.includes(platformBaseURL));
 
-  if (!targetURL) {
-    throw new Error(`Unknown platform: ${task.platformId}`);
-  }
+  if (platformTabs.length > 0) {
+    // Prefer complete tabs that we can navigate
+    const readyTab = platformTabs.find(tab => tab.status === 'complete');
+    const tabToReuse = readyTab || platformTabs[0];
 
-  // Look for existing tab
-  const existingTab = tabs.find((tab) => tab.url && tab.url.includes(targetURL));
+    console.log(`🔄 [Background] Reusing existing platform tab:`);
+    console.log(`   └─ Tab ID: ${tabToReuse.id}`);
+    console.log(`   └─ Current URL: ${tabToReuse.url}`);
+    console.log(`   └─ Navigating to: ${targetURL}`);
 
-  if (existingTab) {
-    return existingTab;
+    // Navigate the tab to the new target URL
+    await chrome.tabs.update(tabToReuse.id, {
+      url: targetURL,
+      active: false  // Keep in background
+    });
+
+    console.log(`✅ [Background] Tab navigation initiated`);
+    return tabToReuse;
   }
 
   // Create new tab
-  return chrome.tabs.create({ url: targetURL, active: false });
+  console.log(`➕ [Background] No existing tab found, creating new tab...`);
+  const newTab = await chrome.tabs.create({
+    url: targetURL,
+    active: false  // Keep in background to avoid disturbing user
+  });
+  console.log(`✅ [Background] New tab created:`);
+  console.log(`   └─ Tab ID: ${newTab.id}`);
+
+  // The URL might not be set immediately for newly created tabs
+  if (newTab.url) {
+    console.log(`   └─ URL: ${newTab.url}`);
+  } else {
+    console.log(`   └─ URL: Loading... (will be available after page loads)`);
+  }
+
+  return newTab;
 }
 
 /**
@@ -403,33 +605,52 @@ function scrapePage(task: any): any {
 /**
  * Handle extension installation
  */
-chrome.runtime.onInstalled.addListener(async () => {
-  console.log('📦 Extension installed');
+chrome.runtime.onInstalled.addListener(async (details) => {
+  console.log('📦 Extension installed/updated');
+  console.log(`   └─ Reason: ${details.reason}`);
 
-  // Initialize
-  await initialize();
-
-  // Open welcome page or setup
-  chrome.tabs.create({
-    url: chrome.runtime.getURL('popup.html'),
-    active: true,
-  });
+  // Only initialize on install, not on every update
+  // This prevents duplicate initialization when the extension is reloaded
+  if (details.reason === 'install') {
+    await initialize();
+  } else if (details.reason === 'update') {
+    // On update, reinitialize to pick up any changes
+    console.log('🔄 Extension updated, reinitializing...');
+    await initialize();
+  }
 });
 
 /**
- * Handle extension startup
+ * Handle extension startup (browser restart)
  */
 chrome.runtime.onStartup.addListener(async () => {
-  console.log('🔄 Extension started');
+  console.log('🔄 Extension started (browser restart)');
 
+  // Initialize on browser startup
   await initialize();
 });
 
 /**
- * Handle browser startup
+ * Handle service worker activation (when service worker wakes up)
  */
-// Note: chrome.runtime.onStartup is preferred, but we'll also initialize on load
-initialize().catch(console.error);
+chrome.runtime.onSuspendCanceled?.addListener(() => {
+  console.log('🔄 [Background] Service worker resumed from suspension');
+  // Task queue should continue polling automatically
+});
+
+/**
+ * Handle service worker suspension (before being stopped)
+ */
+chrome.runtime.onSuspend?.addListener(() => {
+  console.log('⏸️ [Background] Service worker suspending');
+
+  // Stop polling to save resources
+  if (taskQueue) {
+    taskQueue.stop();
+  }
+
+  // Note: We don't clear apiClient or taskQueue as they'll be reused on resume
+});
 
 /**
  * Handle alarm (for periodic tasks)
@@ -449,7 +670,11 @@ chrome.notifications.onClicked.addListener((notificationId) => {
   console.log('🔔 Notification clicked:', notificationId);
 
   // Open popup when notification clicked
-  chrome.action.openPopup();
+  try {
+    chrome.action.openPopup();
+  } catch (error) {
+    console.warn('⚠️  Could not open popup:', error);
+  }
 });
 
 // Export for testing
@@ -460,3 +685,19 @@ if (typeof globalThis !== 'undefined') {
     apiClient,
   };
 }
+
+// Global error handler to catch all errors
+self.addEventListener('error', (event) => {
+  console.error('❌ Global error caught:', event.error);
+  console.error('   Message:', event.message);
+  console.error('   Filename:', event.filename);
+  console.error('   Line:', event.lineno, 'Column:', event.colno);
+});
+
+self.addEventListener('unhandledrejection', (event) => {
+  console.error('❌ Unhandled promise rejection:', event.reason);
+  console.error('   Reason:', event.reason);
+  if (event.reason instanceof Error) {
+    console.error('   Stack:', event.reason.stack);
+  }
+});
