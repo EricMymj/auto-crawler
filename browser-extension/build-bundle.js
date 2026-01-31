@@ -49,6 +49,7 @@ async function build() {
       'src/content/hot100ai/scrape.ts',
       'src/content/producthunt/scrape.ts',
       'src/content/tiktok/scrape.ts',
+      'src/content/tiktok/explore.ts',
     ];
 
     for (const script of contentScripts) {

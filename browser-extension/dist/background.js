@@ -729,7 +729,8 @@ async function injectPlatformScript(tabId, platformId) {
   const scriptFiles = {
     hot100ai: "dist/content/hot100ai/scrape.js",
     producthunt: "dist/content/producthunt/scrape.js",
-    tiktok: "dist/content/tiktok/scrape.js"
+    tiktok: "dist/content/tiktok/scrape.js",
+    "tiktok-explore": "dist/content/tiktok/explore.js"
   };
   const scriptFile = scriptFiles[platformId];
   if (!scriptFile) {
@@ -754,6 +755,8 @@ async function waitForTabReady(tabId, platformId) {
   const platformTimeouts = {
     tiktok: 3e4,
     // TikTok can be slow with lazy loading
+    "tiktok-explore": 3e4,
+    // TikTok explore page similar to regular profiles
     producthunt: 15e3,
     // Product Hunt has lots of content
     hot100ai: 1e4,
@@ -812,7 +815,8 @@ async function findOrCreateTabForTask(task) {
     producthunt: "https://www.producthunt.com",
     twitter: "https://twitter.com",
     linkedin: "https://www.linkedin.com",
-    tiktok: "https://www.tiktok.com"
+    tiktok: "https://www.tiktok.com",
+    "tiktok-explore": "https://www.tiktok.com/explore"
   };
   const platformBaseURL = platformURLs[task.platformId];
   const platformTabs = tabs.filter((tab) => tab.url && tab.url.includes(platformBaseURL));
