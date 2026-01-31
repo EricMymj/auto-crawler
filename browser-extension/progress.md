@@ -147,6 +147,48 @@
 
 ---
 
+## Session 4: Full Integration Test (2026-02-01)
+
+### Two-Stage Flow Test ✅
+
+**Stage 1: Explore Scraper - Discover Creators**
+- **Category**: Comedy
+- **Creators Discovered**: @bel2blessed, @famemirror, @mistbloom26, @ultimat137, @yplurnnu
+- **Result**: ✅ Successfully extracted 5 unique creators
+
+**Stage 2: Profile Scraper - Full Profile Data**
+- **Selected Creator**: @bel2blessed
+- **Profile Data Extracted**:
+  - Username: bel2blessed
+  - Display Name: Bel 🐞
+  - Followers: 126,400
+  - Following: 288
+  - Likes: 10.7M
+  - Engagement Rate: 84.65
+  - Playlists: God (9), him! (53), hi 🙋‍♀️ (13)
+  - Avatar: ✅ Captured
+- **Result**: ✅ Successfully scraped complete profile
+
+### Integration Validation
+- ✅ Explore scraper registered globally: `window.__tiktok_explore_scraper__`
+- ✅ Profile scraper registered globally: `window.__tiktok_scraper__`
+- ✅ Category switching working (All → Comedy)
+- ✅ Profile navigation working
+- ✅ Complete data extraction (stats, playlists, engagement)
+- ✅ Two-stage flow validated
+
+### Test Summary
+| Test | Status | Result |
+|------|--------|--------|
+| Default page extraction | ✅ | 10 creators |
+| Category navigation (Comedy) | ✅ | 10 different creators |
+| Category navigation (Sports) | ✅ | 17 creators |
+| Scraper registration | ✅ | Global object available |
+| Profile scraping | ✅ | Complete profile data |
+| Two-stage integration | ✅ | Explore → Profile flow |
+
+---
+
 ## Notes
 - All times in UTC
 - Browser extension location: /Users/zenglei/Workspace/auto-crawler/browser-extension
