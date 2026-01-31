@@ -293,7 +293,11 @@ export class ScrapingQueue {
     }
 
     // Sort by timestamp (newest first)
-    results.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+    results.sort((a, b) => {
+      const aTime = a.timestamp instanceof Date ? a.timestamp.getTime() : new Date(a.timestamp).getTime();
+      const bTime = b.timestamp instanceof Date ? b.timestamp.getTime() : new Date(b.timestamp).getTime();
+      return bTime - aTime;
+    });
 
     if (limit) {
       results = results.slice(0, limit);
