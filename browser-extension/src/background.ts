@@ -421,6 +421,7 @@ async function injectPlatformScript(tabId: number, platformId: string): Promise<
     producthunt: 'dist/content/producthunt/scrape.js',
     tiktok: 'dist/content/tiktok/scrape.js',
     'tiktok-explore': 'dist/content/tiktok/explore.js',
+    'tiktok-explore-integrated': 'dist/content/tiktok/explore-integrated.js',
   };
 
   const scriptFile = scriptFiles[platformId];
@@ -459,6 +460,7 @@ async function waitForTabReady(tabId: number, platformId?: string): Promise<void
   const platformTimeouts: Record<string, number> = {
     tiktok: 30000,        // TikTok can be slow with lazy loading
     'tiktok-explore': 30000, // TikTok explore page similar to regular profiles
+    'tiktok-explore-integrated': 300000, // Integrated scraper takes longer (5 min for 10 profiles)
     producthunt: 15000,  // Product Hunt has lots of content
     hot100ai: 10000,       // Hot100.ai is relatively fast
     default: 20000,         // Default 20 seconds
@@ -543,6 +545,7 @@ async function findOrCreateTabForTask(task: any): Promise<chrome.tabs.Tab | unde
     linkedin: 'https://www.linkedin.com',
     tiktok: 'https://www.tiktok.com',
     'tiktok-explore': 'https://www.tiktok.com/explore',
+    'tiktok-explore-integrated': 'https://www.tiktok.com/explore',
   };
 
   const platformBaseURL = platformURLs[task.platformId];

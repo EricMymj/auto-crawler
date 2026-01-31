@@ -50,6 +50,7 @@ async function build() {
       'src/content/producthunt/scrape.ts',
       'src/content/tiktok/scrape.ts',
       'src/content/tiktok/explore.ts',
+      'src/content/tiktok/explore-integrated.ts',
     ];
 
     for (const script of contentScripts) {
