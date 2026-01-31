@@ -1,0 +1,5 @@
+# Ignore node_modules but include dist (needed for extension loading)
+node_modules
+
+# Include dist/ - it's needed to load the unpacked extension
+!dist/

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Multi-Platform Scraper</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      width: 400px;
+      min-height: 300px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 18px;
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .subtitle {
+      font-size: 12px;
+      opacity: 0.8;
+      margin-bottom: 20px;
+    }
+
+    .status {
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 15px;
+      font-size: 13px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .status.success {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: rgba(52, 211, 153, 0.5);
+    }
+
+    .status.error {
+      background: rgba(248, 113, 113, 0.2);
+      border-color: rgba(248, 113, 113, 0.5);
+    }
+
+    .status.warning {
+      background: rgba(251, 191, 36, 0.2);
+      border-color: rgba(251, 191, 36, 0.5);
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 6px;
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      color: white;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    input:focus {
+      outline: none;
+      background: rgba(255, 255, 255, 0.2);
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    input::placeholder {
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 6px;
+      background: white;
+      color: #667eea;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-bottom: 8px;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    button.primary {
+      background: #10b981;
+      color: white;
+    }
+
+    button.secondary {
+      background: rgba(255, 255, 255, 0.2);
+      color: white;
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.2);
+      margin: 20px 0;
+    }
+
+    .info-box {
+      background: rgba(0, 0, 0, 0.2);
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      margin-top: 15px;
+    }
+
+    .info-box h3 {
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+
+    .info-box ul {
+      padding-left: 20px;
+      margin: 0;
+    }
+
+    .info-box li {
+      margin-bottom: 4px;
+      opacity: 0.9;
+    }
+
+    .task-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 15px;
+    }
+
+    .stat-card {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 10px;
+      border-radius: 6px;
+      text-align: center;
+    }
+
+    .stat-card .number {
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .stat-card .label {
+      font-size: 11px;
+      opacity: 0.8;
+    }
+
+    .loading {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>🚀 Multi-Platform Scraper</h1>
+  <div class="subtitle">Automatic content scraping for multiple platforms</div>
+
+  <div id="status" class="status"></div>
+
+  <div id="config-section">
+    <div class="form-group">
+      <label for="api-url">API Server URL</label>
+      <input
+        type="url"
+        id="api-url"
+        placeholder="http://localhost:4000"
+        value="http://localhost:4000"
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="api-key">API Key</label>
+      <input
+        type="password"
+        id="api-key"
+        placeholder="sk-test-integration-1234567890"
+        value="sk-test-integration-1234567890"
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="poll-interval">Polling Interval (seconds)</label>
+      <input
+        type="number"
+        id="poll-interval"
+        placeholder="30"
+        value="30"
+        min="10"
+        max="300"
+      >
+    </div>
+
+    <button id="save-config" class="primary">💾 Save Configuration</button>
+    <button id="test-connection" class="secondary">🔍 Test Connection</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <div id="task-stats">
+    <h3 style="font-size: 14px; margin-bottom: 10px;">📊 Task Statistics</h3>
+    <div class="task-stats">
+      <div class="stat-card">
+        <div class="number" id="pending-count">-</div>
+        <div class="label">Pending Tasks</div>
+      </div>
+      <div class="stat-card">
+        <div class="number" id="completed-count">-</div>
+        <div class="label">Completed Today</div>
+      </div>
+    </div>
+  </div>
+
+  <button id="refresh-stats" class="secondary" style="margin-top: 15px;">🔄 Refresh Statistics</button>
+
+  <div class="info-box">
+    <h3>📖 How It Works</h3>
+    <ul>
+      <li>Extension polls API every 30 seconds for tasks</li>
+      <li>When you visit a supported platform, it scrapes data</li>
+      <li>Results are automatically submitted back to API</li>
+      <li>Currently supports: TikTok, Product Hunt, Hot100.ai</li>
+    </ul>
+  </div>
+
+  <script src="dist/popup-config.js"></script>
+</body>
+</html>

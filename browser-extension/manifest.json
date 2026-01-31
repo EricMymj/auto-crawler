@@ -8,7 +8,8 @@
     "activeTab",
     "scripting",
     "tabs",
-    "notifications"
+    "notifications",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.hot100.ai/*",
@@ -26,7 +27,7 @@
     "service_worker": "dist/background.js"
   },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup-config.html"
   },
   "web_accessible_resources": [
     {
