@@ -5,6 +5,7 @@ import compression from 'compression';
 import { createServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import dotenv from 'dotenv';
+import path from 'path';
 
 // Load environment variables
 dotenv.config();
@@ -99,6 +100,19 @@ app.use(cors({
 app.use(compression());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Serve static files from project root (for admin page)
+const projectRoot = path.resolve(__dirname, '../..');
+
+app.use(express.static(projectRoot, {
+  index: false,
+  setHeaders: (res, filePath) => {
+    // Add special headers for admin.html
+    if (filePath.endsWith('admin.html')) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    }
+  }
+}));
 
 // Health check endpoint (no auth required)
 app.get('/health', (_req, res) => {
